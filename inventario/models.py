@@ -1,0 +1,105 @@
+
+from django.db import models
+from django.utils import timezone
+
+
+class Estacion(models.Model):
+    codigo = models.CharField(max_length=20, unique=True)
+    nombre = models.CharField(max_length=100)
+    direccion = models.CharField(max_length=200)
+    activa = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.codigo} - {self.nombre}"
+
+    class Meta:
+        verbose_name_plural = "Estaciones"
+
+
+class Cargador(models.Model):
+    ESTADOS = [
+        ("disponible", "Disponible"),
+        ("en_uso", "En uso"),
+        ("fuera_servicio", "Fuera de servicio"),
+        ("en_reparacion", "En reparaciones"),
+    ]
+
+    estacion = models.ForeignKey(
+        Estacion,
+        on_delete=models.PROTECT,
+        related_name="cargadores"
+    )
+    codigo = models.CharField(max_length=20, unique=True)
+    potencia_kw = models.DecimalField(
+        max_digits=7, decimal_places=2
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=ESTADOS,
+        default="disponible"
+    )
+    activo = models.BooleanField(default=True)
+    actualizado_en = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"{self.codigo} - {self.get_estado_display()}"
+
+
+class Conector(models.Model):
+    TIPOS = [
+        ("tipo_2", "Tipo 2"),
+        ("ccs2", "CCS2"),
+        ("chademo", "CHAdeMO"),
+    ]
+
+    cargador = models.ForeignKey(
+        Cargador,
+        on_delete=models.PROTECT,
+        related_name="conectores"
+    )
+    codigo = models.CharField(max_length=20)
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cargador", "codigo"],
+                name="conector_unico_por_cargador"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.cargador.codigo} - {self.codigo}"
+
+
+class Tarifa(models.Model):
+    estacion = models.ForeignKey(
+        Estacion,
+        on_delete=models.PROTECT,
+        related_name="tarifas"
+    )
+    precio_kwh = models.DecimalField(
+        max_digits=10, decimal_places=2
+    )
+    vigente_desde = models.DateTimeField(default=timezone.now)
+    vigente_hasta = models.DateTimeField(
+        null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["-vigente_desde"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["estacion"],
+                condition=models.Q(vigente_hasta__isnull=True),
+                name="una_tarifa_abierta_por_estacion"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(precio_kwh__gte=0),
+                name="tarifa_precio_no_negativo"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.estacion.codigo} - ${self.precio_kwh}/kWh"
