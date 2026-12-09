@@ -35,3 +35,70 @@ def api_cargadores(request):
         })
 
     return JsonResponse({"estaciones": resultado})
+
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import get_object_or_404, redirect
+from django.views.decorators.http import require_POST
+from django.utils import timezone
+from .models import Cargador
+
+
+def puede_cambiar_estado(usuario):
+    return (
+        usuario.is_superuser
+        or usuario.groups.filter(
+            name__in=["Administrador", "Técnico"]
+        ).exists()
+    )
+
+
+@login_required
+def panel_estados(request):
+    if not puede_cambiar_estado(request.user):
+        raise PermissionDenied
+
+    cargadores = Cargador.objects.filter(
+        activo=True,
+        estacion__activa=True
+    ).select_related("estacion").order_by("codigo")
+
+    return render(
+        request,
+        "inventario/panel_estados.html",
+        {
+            "cargadores": cargadores,
+            "estados": Cargador.ESTADOS,
+        }
+    )
+
+
+@login_required
+@require_POST
+def cambiar_estado(request, cargador_id):
+    if not puede_cambiar_estado(request.user):
+        raise PermissionDenied
+
+    cargador = get_object_or_404(
+        Cargador,
+        pk=cargador_id,
+        activo=True,
+        estacion__activa=True
+    )
+
+    nuevo_estado = request.POST.get("estado")
+
+    estados_validos = [
+        codigo for codigo, nombre in Cargador.ESTADOS
+    ]
+
+    if nuevo_estado not in estados_validos:
+        raise PermissionDenied("Estado no permitido")
+
+    Cargador.objects.filter(pk=cargador.pk).update(
+        estado=nuevo_estado,
+        actualizado_en=timezone.now()
+    )
+
+    return redirect("panel_estados")
