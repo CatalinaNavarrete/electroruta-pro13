@@ -7,6 +7,7 @@ from inventario.views import (
     panel_estados,
     cambiar_estado,
     panel_inventario,
+    api_cambiar_estado,
 )
 from django.contrib.auth import views as auth_views
 
@@ -32,5 +33,6 @@ urlpatterns = [
     name="login"
     ),
     path("panel/inventario/", panel_inventario, name="panel_inventario"),
+    path("api/estado/", api_cambiar_estado, name="api_cambiar_estado"),
 ]
 
