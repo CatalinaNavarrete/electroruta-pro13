@@ -2,7 +2,9 @@
 from django.shortcuts import render
 from django.http import JsonResponse
 from .models import Estacion, Cargador
-
+import uuid
+from django.db import IntegrityError
+from .models import EventoProcesado
 
 def disponibilidad(request):
     return render(request, "inventario/disponibilidad.html")
@@ -156,4 +158,128 @@ def panel_inventario(request):
             "puede_administrar": puede_administrar,
         }
     )
+
+import json
+import os
+import secrets
+
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from django.utils import timezone
+from django.db import transaction
+
+
+
+@csrf_exempt
+@require_POST
+def api_cambiar_estado(request):
+    clave_esperada = os.getenv("ESTACION_API_KEY", "")
+    clave_recibida = request.headers.get("X-API-Key", "")
+
+    if (
+        not clave_esperada
+        or not secrets.compare_digest(
+            clave_recibida, clave_esperada
+        )
+    ):
+        return JsonResponse(
+            {"error": "No autorizado"},
+            status=401
+        )
+
+    try:
+        datos = json.loads(request.body)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse(
+            {"error": "JSON inválido"},
+            status=400
+        )
+
+    if not isinstance(datos, dict):
+        return JsonResponse(
+            {"error": "Se requiere un objeto JSON"},
+            status=400
+        )
+
+    codigo = datos.get("codigo")
+    nuevo_estado = datos.get("estado")
+    identificador = datos.get("event_id")
+
+    if not isinstance(codigo, str) or not codigo:
+        return JsonResponse(
+            {"error": "Código de cargador obligatorio"},
+            status=400
+        )
+
+    estados_validos = [
+        valor for valor, nombre in Cargador.ESTADOS
+    ]
+
+    if nuevo_estado not in estados_validos:
+        return JsonResponse(
+            {"error": "Estado no válido"},
+            status=400
+        )
+
+    try:
+        identificador = uuid.UUID(str(identificador))
+    except (ValueError, TypeError, AttributeError):
+        return JsonResponse(
+            {"error": "event_id debe ser un UUID válido"},
+            status=400
+        )
+
+    
+    try:
+        with transaction.atomic():
+            cargador = Cargador.objects.select_for_update().filter(
+                codigo=codigo,
+                activo=True,
+                estacion__activa=True
+            ).first()
+
+            if cargador is None:
+                return JsonResponse(
+                    {"error": "Cargador no encontrado"},
+                    status=404
+                )
+
+            if EventoProcesado.objects.filter(
+                event_id=identificador
+            ).exists():
+                return JsonResponse(
+                    {"error": "Evento duplicado"},
+                    status=409
+                )
+
+            EventoProcesado.objects.create(
+                event_id=identificador,
+                cargador=cargador,
+                estado=nuevo_estado
+            )
+
+            cargador.estado = nuevo_estado
+            cargador.actualizado_en = timezone.now()
+            cargador.save(
+                update_fields=["estado", "actualizado_en"]
+            )
+
+    except IntegrityError:
+        if EventoProcesado.objects.filter(
+            event_id=identificador
+        ).exists():
+            return JsonResponse(
+                {"error": "Evento duplicado"},
+                status=409
+            )
+        raise
+
+
+    return JsonResponse({
+        "mensaje": "Estado actualizado correctamente",
+        "event_id": str(identificador),
+        "codigo": cargador.codigo,
+        "estado": cargador.estado
+    })
 

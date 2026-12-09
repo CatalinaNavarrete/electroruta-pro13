@@ -103,3 +103,21 @@ class Tarifa(models.Model):
 
     def __str__(self):
         return f"{self.estacion.codigo} - ${self.precio_kwh}/kWh"
+
+class EventoProcesado(models.Model):
+    event_id = models.UUIDField(unique=True)
+    cargador = models.ForeignKey(
+        Cargador,
+        on_delete=models.PROTECT,
+        related_name="eventos_procesados"
+    )
+    estado = models.CharField(
+        max_length=20,
+        choices=Cargador.ESTADOS
+    )
+    recibido_en = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    def __str__(self):
+        return str(self.event_id)
