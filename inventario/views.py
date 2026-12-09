@@ -102,3 +102,58 @@ def cambiar_estado(request, cargador_id):
     )
 
     return redirect("panel_estados")
+
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.shortcuts import render
+from .models import Estacion, Cargador, Tarifa
+
+
+@login_required
+def panel_inventario(request):
+    usuario = request.user
+
+    if not usuario.has_perms([
+        "inventario.view_estacion",
+        "inventario.view_cargador",
+        "inventario.view_tarifa",
+    ]):
+        raise PermissionDenied
+
+    estaciones = Estacion.objects.all().order_by(
+        "codigo"
+    ).prefetch_related("cargadores", "tarifas")
+
+    datos = []
+
+    for estacion in estaciones:
+        tarifa = next(
+            (
+                t for t in estacion.tarifas.all()
+                if t.vigente_hasta is None
+            ),
+            None
+        )
+
+        datos.append({
+            "estacion": estacion,
+            "cargadores": list(estacion.cargadores.all()),
+            "tarifa": tarifa,
+        })
+
+    puede_administrar = usuario.has_perm(
+        "inventario.change_estacion"
+    ) and usuario.has_perm(
+        "inventario.change_tarifa"
+    )
+
+    return render(
+        request,
+        "inventario/panel_inventario.html",
+        {
+            "datos": datos,
+            "puede_administrar": puede_administrar,
+        }
+    )
+
