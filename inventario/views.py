@@ -1,3 +1,5 @@
+from .models import EventoPendienteMongo
+from .cola_mongo import enviar_evento_pendiente
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
@@ -282,6 +284,18 @@ def api_cambiar_estado(request):
                 origen="api_estacion", event_id=identificador
             )
 
+            # El evento pendiente se crea en la misma transacción.
+            EventoPendienteMongo.objects.create(
+                evento=EventoProcesado.objects.get(event_id=identificador),
+                payload={
+                    "event_id": str(identificador),
+                    "codigo": codigo,
+                    "estado": nuevo_estado,
+                    "fecha": timezone.now().isoformat(),
+                    "origen": "api_estacion",
+                },
+            )
+
     except ValidationError as error:
         return JsonResponse(
             {"error": "; ".join(error.messages)},
@@ -297,31 +311,14 @@ def api_cambiar_estado(request):
                 status=409
             )
         raise
-    try:
-        obtener_coleccion_eventos().update_one(
-            {"event_id": str(identificador)},
-            {
-                "$setOnInsert": {
-                    "event_id": str(identificador),
-                    "codigo": cargador.codigo,
-                    "estado": cargador.estado,
-                    "fecha": timezone.now(),
-                    "origen": "api_estacion"
-                }
-            },
-            upsert=True
-        )
-    except Exception:
-        logger.exception(
-            "No se pudo registrar el evento %s en MongoDB",
-            identificador
-        )
+    # PostgreSQL ya confirmó el evento. MongoDB se puede reintentar.
+    enviar_evento_pendiente(identificador)
 
     return JsonResponse({
         "mensaje": "Estado actualizado correctamente",
         "event_id": str(identificador),
         "codigo": cargador.codigo,
-        "estado": cargador.estado
+        "estado": nuevo_estado
     })
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET

@@ -220,3 +220,20 @@ class RegistroAuditoria(models.Model):
 
     def __str__(self):
         return f"{self.entidad} {self.identificador}: {self.campo}"
+
+class EventoPendienteMongo(models.Model):
+    """Evento confirmado en PostgreSQL y pendiente de replicar a MongoDB."""
+
+    evento = models.OneToOneField(
+        EventoProcesado, on_delete=models.PROTECT,
+        related_name="envio_mongo",
+    )
+    payload = models.JSONField()
+    creado_en = models.DateTimeField(auto_now_add=True)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+    intentos = models.PositiveIntegerField(default=0)
+    ultimo_error = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        ordering = ["creado_en"]
+
