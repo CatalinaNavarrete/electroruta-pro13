@@ -153,3 +153,50 @@ class Incidencia(models.Model):
 
     def __str__(self):
         return f"{self.cargador.codigo} - {self.get_estado_display()}"
+
+class Sesion(models.Model):
+    cargador = models.ForeignKey(
+        Cargador,
+        on_delete=models.PROTECT,
+        related_name="sesiones"
+    )
+    inicio = models.DateTimeField()
+    fin = models.DateTimeField(null=True, blank=True)
+
+    tarifa_aplicada = models.DecimalField(
+        max_digits=10,
+        decimal_places=2
+    )
+    potencia_kw = models.DecimalField(
+        max_digits=7,
+        decimal_places=2
+    )
+    duracion_minutos = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+    kwh = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=0
+    )
+    monto = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+    interrumpida = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-inicio"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cargador"],
+                condition=models.Q(fin__isnull=True),
+                name="una_sesion_abierta_por_cargador"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.cargador.codigo} - {self.inicio}"

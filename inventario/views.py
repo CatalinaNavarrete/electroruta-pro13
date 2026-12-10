@@ -9,6 +9,9 @@ import logging
 from inventario.mongo import obtener_coleccion_eventos
 from .forms import IncidenciaForm, EstadoIncidenciaForm
 from .models import Incidencia
+from django.core.exceptions import ValidationError
+from django.http import HttpResponseBadRequest
+from .servicios_sesiones import actualizar_estado_con_sesion
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +85,7 @@ def panel_estados(request):
     )
 
 
+
 @login_required
 @require_POST
 def cambiar_estado(request, cargador_id):
@@ -104,10 +108,15 @@ def cambiar_estado(request, cargador_id):
     if nuevo_estado not in estados_validos:
         raise PermissionDenied("Estado no permitido")
 
-    Cargador.objects.filter(pk=cargador.pk).update(
-        estado=nuevo_estado,
-        actualizado_en=timezone.now()
-    )
+    try:
+        actualizar_estado_con_sesion(
+            cargador_id=cargador.pk,
+            nuevo_estado=nuevo_estado
+        )
+    except ValidationError as error:
+        return HttpResponseBadRequest(
+            "; ".join(error.messages)
+        )
 
     return redirect("panel_estados")
 
@@ -265,11 +274,16 @@ def api_cambiar_estado(request):
                 estado=nuevo_estado
             )
 
-            cargador.estado = nuevo_estado
-            cargador.actualizado_en = timezone.now()
-            cargador.save(
-                update_fields=["estado", "actualizado_en"]
+            actualizar_estado_con_sesion(
+                cargador_id=cargador.pk,
+                nuevo_estado=nuevo_estado
             )
+
+    except ValidationError as error:
+        return JsonResponse(
+            {"error": "; ".join(error.messages)},
+            status=400
+        )
 
     except IntegrityError:
         if EventoProcesado.objects.filter(
