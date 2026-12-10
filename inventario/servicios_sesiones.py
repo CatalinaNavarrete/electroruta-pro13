@@ -85,7 +85,7 @@ def actualizar_estado_con_sesion(cargador_id, nuevo_estado, fecha=None, *, usuar
         duracion = segundos / Decimal("60")
 
         # Consumo estimado: potencia en kW × tiempo en horas.
-        kwh = sesion.potencia_kw * segundos / Decimal("3600")
+        kwh = sesion.kwh if sesion.kwh > 0 else sesion.potencia_kw * segundos / Decimal("3600")
 
         sesion.fin = fecha
         sesion.duracion_minutos = duracion.quantize(

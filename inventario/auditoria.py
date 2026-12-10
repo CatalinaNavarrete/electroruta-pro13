@@ -26,7 +26,7 @@ def panel_auditoria(request):
         raise PermissionDenied
     registros = RegistroAuditoria.objects.select_related("usuario").order_by("-fecha", "-pk")
     entidad = request.GET.get("entidad", "")
-    if entidad in ("cargador", "incidencia"):
+    if entidad in ("cargador", "incidencia", "tarifa"):
         registros = registros.filter(entidad=entidad)
     else:
         entidad = ""
