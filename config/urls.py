@@ -9,6 +9,8 @@ from inventario.views import (
     panel_inventario,
     api_cambiar_estado,
     api_historial_cargador,
+    panel_incidencias,
+    actualizar_estado_incidencia,
 )
 from django.contrib.auth import views as auth_views
 
@@ -39,6 +41,16 @@ urlpatterns = [
     "api/historial/<str:codigo>/",
     api_historial_cargador,
     name="api_historial_cargador",
+    ),
+    path(
+    "panel/incidencias/",
+    panel_incidencias,
+    name="panel_incidencias",
+),
+    path(
+    "panel/incidencias/<int:incidencia_id>/estado/",
+    actualizar_estado_incidencia,
+    name="actualizar_estado_incidencia",
 ),
 ]
 

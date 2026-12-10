@@ -1,5 +1,5 @@
 
-from django.shortcuts import render
+from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
 from .models import Estacion, Cargador
 import uuid
@@ -7,6 +7,8 @@ from django.db import IntegrityError
 from .models import EventoProcesado
 import logging
 from inventario.mongo import obtener_coleccion_eventos
+from .forms import IncidenciaForm, EstadoIncidenciaForm
+from .models import Incidencia
 
 logger = logging.getLogger(__name__)
 
@@ -372,3 +374,62 @@ def api_historial_cargador(request, codigo):
             {"error": "No fue posible consultar MongoDB"},
             status=503
         )
+
+@login_required
+def panel_incidencias(request):
+    usuario = request.user
+
+    if not usuario.has_perm("inventario.view_incidencia"):
+        raise PermissionDenied
+
+    if request.method == "POST":
+        if not usuario.has_perm("inventario.add_incidencia"):
+            raise PermissionDenied
+
+        formulario = IncidenciaForm(request.POST)
+
+        if formulario.is_valid():
+            formulario.save()
+            return redirect("panel_incidencias")
+    else:
+        formulario = IncidenciaForm()
+
+    incidencias = Incidencia.objects.select_related(
+        "cargador"
+    ).order_by("-creada_en")
+
+    return render(
+        request,
+        "inventario/panel_incidencias.html",
+        {
+            "formulario": formulario,
+            "incidencias": incidencias,
+            "puede_crear": usuario.has_perm(
+                "inventario.add_incidencia"
+            ),
+            "puede_editar": usuario.has_perm(
+    "inventario.change_incidencia"
+),
+        }
+    )
+    
+@login_required
+@require_POST
+def actualizar_estado_incidencia(request, incidencia_id):
+    if not request.user.has_perm("inventario.change_incidencia"):
+        raise PermissionDenied
+
+    incidencia = get_object_or_404(
+        Incidencia,
+        pk=incidencia_id
+    )
+
+    formulario = EstadoIncidenciaForm(
+        request.POST,
+        instance=incidencia
+    )
+
+    if formulario.is_valid():
+        formulario.save()
+
+    return redirect("panel_incidencias")

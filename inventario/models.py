@@ -121,3 +121,35 @@ class EventoProcesado(models.Model):
 
     def __str__(self):
         return str(self.event_id)
+
+
+class Incidencia(models.Model):
+    ESTADOS = [
+        ("pendiente", "Pendiente"),
+        ("en_proceso", "En proceso"),
+        ("resuelta", "Resuelta"),
+    ]
+
+    cargador = models.ForeignKey(
+        Cargador,
+        on_delete=models.PROTECT,
+        related_name="incidencias"
+    )
+    descripcion = models.TextField()
+    estado = models.CharField(
+        max_length=20,
+        choices=ESTADOS,
+        default="pendiente"
+    )
+    creada_en = models.DateTimeField(
+        auto_now_add=True
+    )
+    actualizada_en = models.DateTimeField(
+        auto_now=True
+    )
+
+    class Meta:
+        ordering = ["-creada_en"]
+
+    def __str__(self):
+        return f"{self.cargador.codigo} - {self.get_estado_display()}"
