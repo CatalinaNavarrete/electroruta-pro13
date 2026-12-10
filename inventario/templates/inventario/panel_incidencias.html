@@ -112,5 +112,17 @@
             </div>
         </section>
     </main>
+
+<form method="post" action="/accounts/logout/"
+      style="position:fixed;right:16px;top:16px;z-index:1050;">
+    {% csrf_token %}
+    <button type="submit"
+            style="background:#dc3545;color:white;border:0;
+                   padding:10px 18px;border-radius:8px;
+                   box-shadow:0 2px 8px #0003;cursor:pointer;">
+        Cerrar sesi&oacute;n
+    </button>
+</form>
+
 </body>
 </html>
