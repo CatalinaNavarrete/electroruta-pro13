@@ -15,6 +15,10 @@
             ⚡ ElectroRuta
         </a>
         <div class="d-flex gap-2">
+            {% if request.user.is_superuser %}
+            <a href="/panel/auditoria/" class="btn btn-outline-primary btn-sm">Auditoría</a>
+            {% endif %}
+            <a href="/panel/indicadores/" class="btn btn-outline-primary btn-sm">Indicadores</a>
             <a href="/panel/estados/" class="btn btn-outline-success btn-sm">
                 Estados
             </a>

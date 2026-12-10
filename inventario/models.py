@@ -153,3 +153,87 @@ class Incidencia(models.Model):
 
     def __str__(self):
         return f"{self.cargador.codigo} - {self.get_estado_display()}"
+
+class Sesion(models.Model):
+    cargador = models.ForeignKey(
+        Cargador,
+        on_delete=models.PROTECT,
+        related_name="sesiones"
+    )
+    inicio = models.DateTimeField()
+    fin = models.DateTimeField(null=True, blank=True)
+
+    tarifa_aplicada = models.DecimalField(
+        max_digits=10,
+        decimal_places=2
+    )
+    potencia_kw = models.DecimalField(
+        max_digits=7,
+        decimal_places=2
+    )
+    duracion_minutos = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+    kwh = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        default=0
+    )
+    monto = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0
+    )
+    interrumpida = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-inicio"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cargador"],
+                condition=models.Q(fin__isnull=True),
+                name="una_sesion_abierta_por_cargador"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.cargador.codigo} - {self.inicio}"
+
+class RegistroAuditoria(models.Model):
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    entidad = models.CharField(max_length=30, db_index=True)
+    identificador = models.CharField(max_length=50, db_index=True)
+    campo = models.CharField(max_length=40)
+    valor_anterior = models.TextField(blank=True)
+    valor_nuevo = models.TextField(blank=True)
+    usuario = models.ForeignKey(
+        "auth.User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="registros_auditoria"
+    )
+    origen = models.CharField(max_length=30, default="sistema")
+    event_id = models.UUIDField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"{self.entidad} {self.identificador}: {self.campo}"
+
+class EventoPendienteMongo(models.Model):
+    """Evento confirmado en PostgreSQL y pendiente de replicar a MongoDB."""
+
+    evento = models.OneToOneField(
+        EventoProcesado, on_delete=models.PROTECT,
+        related_name="envio_mongo",
+    )
+    payload = models.JSONField()
+    creado_en = models.DateTimeField(auto_now_add=True)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+    intentos = models.PositiveIntegerField(default=0)
+    ultimo_error = models.CharField(max_length=500, blank=True, default="")
+
+    class Meta:
+        ordering = ["creado_en"]
+

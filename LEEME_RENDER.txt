@@ -1,0 +1,18 @@
+PASOS EN RENDER
+1. Crear Web Service conectando repo CatalinaNavarrete/electroruta-pro13
+2. Seleccionar rama eva3-recuperacion-mongo (hasta integrar en main)
+3. Runtime: Python; Build Command: bash build.sh
+4. Start Command: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+5. Variables de entorno obligatorias:
+   DJANGO_SETTINGS_MODULE=config.settings_production
+   SECRET_KEY=<clave secreta larga y nueva; nunca compartir>
+   DATABASE_URL=<URL de conexión de Supabase; con SSL>
+   DJANGO_ALLOWED_HOSTS=<opcional, Render define RENDER_EXTERNAL_HOSTNAME>
+   MONGO_URI=<cadena de MongoDB Atlas>
+   ESTACION_API_KEY=<clave API del simulador>
+   PYTHON_VERSION=3.12.9 (solo si resulta necesaria; elegir versión compatible)
+6. Configurar en MongoDB Atlas acceso de red para Render, siguiendo criterios de seguridad apropiados.
+7. No subir .env a GitHub; no copiar credenciales a este documento.
+8. Ejecutar migraciones por separado en entorno controlado, no desde cada inicio de Render.
+9. Programar reintentar_eventos_mongo mediante cron job o tarea programada separada si se requiere recuperación automática.
+10. Verificar sitio público y acceso de admin; pruebas de simulador desde la máquina que lo ejecuta.

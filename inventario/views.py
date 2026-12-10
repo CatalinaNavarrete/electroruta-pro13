@@ -1,3 +1,5 @@
+from .models import EventoPendienteMongo
+from .cola_mongo import enviar_evento_pendiente
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import JsonResponse
@@ -9,6 +11,10 @@ import logging
 from inventario.mongo import obtener_coleccion_eventos
 from .forms import IncidenciaForm, EstadoIncidenciaForm
 from .models import Incidencia
+from django.core.exceptions import ValidationError
+from django.http import HttpResponseBadRequest
+from .servicios_sesiones import actualizar_estado_con_sesion
+from .auditoria import registrar_cambio
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +88,7 @@ def panel_estados(request):
     )
 
 
+
 @login_required
 @require_POST
 def cambiar_estado(request, cargador_id):
@@ -104,10 +111,16 @@ def cambiar_estado(request, cargador_id):
     if nuevo_estado not in estados_validos:
         raise PermissionDenied("Estado no permitido")
 
-    Cargador.objects.filter(pk=cargador.pk).update(
-        estado=nuevo_estado,
-        actualizado_en=timezone.now()
-    )
+    try:
+        actualizar_estado_con_sesion(
+            cargador_id=cargador.pk,
+            nuevo_estado=nuevo_estado,
+            usuario=request.user, origen="panel"
+        )
+    except ValidationError as error:
+        return HttpResponseBadRequest(
+            "; ".join(error.messages)
+        )
 
     return redirect("panel_estados")
 
@@ -265,11 +278,29 @@ def api_cambiar_estado(request):
                 estado=nuevo_estado
             )
 
-            cargador.estado = nuevo_estado
-            cargador.actualizado_en = timezone.now()
-            cargador.save(
-                update_fields=["estado", "actualizado_en"]
+            actualizar_estado_con_sesion(
+                cargador_id=cargador.pk,
+                nuevo_estado=nuevo_estado,
+                origen="api_estacion", event_id=identificador
             )
+
+            # El evento pendiente se crea en la misma transacción.
+            EventoPendienteMongo.objects.create(
+                evento=EventoProcesado.objects.get(event_id=identificador),
+                payload={
+                    "event_id": str(identificador),
+                    "codigo": codigo,
+                    "estado": nuevo_estado,
+                    "fecha": timezone.now().isoformat(),
+                    "origen": "api_estacion",
+                },
+            )
+
+    except ValidationError as error:
+        return JsonResponse(
+            {"error": "; ".join(error.messages)},
+            status=400
+        )
 
     except IntegrityError:
         if EventoProcesado.objects.filter(
@@ -280,31 +311,14 @@ def api_cambiar_estado(request):
                 status=409
             )
         raise
-    try:
-        obtener_coleccion_eventos().update_one(
-            {"event_id": str(identificador)},
-            {
-                "$setOnInsert": {
-                    "event_id": str(identificador),
-                    "codigo": cargador.codigo,
-                    "estado": cargador.estado,
-                    "fecha": timezone.now(),
-                    "origen": "api_estacion"
-                }
-            },
-            upsert=True
-        )
-    except Exception:
-        logger.exception(
-            "No se pudo registrar el evento %s en MongoDB",
-            identificador
-        )
+    # PostgreSQL ya confirmó el evento. MongoDB se puede reintentar.
+    enviar_evento_pendiente(identificador)
 
     return JsonResponse({
         "mensaje": "Estado actualizado correctamente",
         "event_id": str(identificador),
         "codigo": cargador.codigo,
-        "estado": cargador.estado
+        "estado": nuevo_estado
     })
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET
@@ -389,7 +403,14 @@ def panel_incidencias(request):
         formulario = IncidenciaForm(request.POST)
 
         if formulario.is_valid():
-            formulario.save()
+            from django.db import transaction
+            with transaction.atomic():
+                incidencia = formulario.save()
+                registrar_cambio(
+                    entidad="incidencia", identificador=incidencia.pk,
+                    campo="creacion", anterior="", nuevo=incidencia.estado,
+                    usuario=request.user, origen="panel",
+                )
             return redirect("panel_incidencias")
     else:
         formulario = IncidenciaForm()
@@ -430,6 +451,18 @@ def actualizar_estado_incidencia(request, incidencia_id):
     )
 
     if formulario.is_valid():
-        formulario.save()
+        from django.db import transaction
+        with transaction.atomic():
+            incidencia_actual = Incidencia.objects.select_for_update().get(pk=incidencia.pk)
+            anterior = incidencia_actual.estado
+            nuevo = formulario.cleaned_data["estado"]
+            if anterior != nuevo:
+                incidencia_actual.estado = nuevo
+                incidencia_actual.save(update_fields=["estado", "actualizada_en"])
+                registrar_cambio(
+                    entidad="incidencia", identificador=incidencia_actual.pk,
+                    campo="estado", anterior=anterior, nuevo=nuevo,
+                    usuario=request.user, origen="panel",
+                )
 
     return redirect("panel_incidencias")
