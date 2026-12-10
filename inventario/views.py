@@ -12,6 +12,7 @@ from .models import Incidencia
 from django.core.exceptions import ValidationError
 from django.http import HttpResponseBadRequest
 from .servicios_sesiones import actualizar_estado_con_sesion
+from .auditoria import registrar_cambio
 
 logger = logging.getLogger(__name__)
 
@@ -111,7 +112,8 @@ def cambiar_estado(request, cargador_id):
     try:
         actualizar_estado_con_sesion(
             cargador_id=cargador.pk,
-            nuevo_estado=nuevo_estado
+            nuevo_estado=nuevo_estado,
+            usuario=request.user, origen="panel"
         )
     except ValidationError as error:
         return HttpResponseBadRequest(
@@ -276,7 +278,8 @@ def api_cambiar_estado(request):
 
             actualizar_estado_con_sesion(
                 cargador_id=cargador.pk,
-                nuevo_estado=nuevo_estado
+                nuevo_estado=nuevo_estado,
+                origen="api_estacion", event_id=identificador
             )
 
     except ValidationError as error:
@@ -403,7 +406,14 @@ def panel_incidencias(request):
         formulario = IncidenciaForm(request.POST)
 
         if formulario.is_valid():
-            formulario.save()
+            from django.db import transaction
+            with transaction.atomic():
+                incidencia = formulario.save()
+                registrar_cambio(
+                    entidad="incidencia", identificador=incidencia.pk,
+                    campo="creacion", anterior="", nuevo=incidencia.estado,
+                    usuario=request.user, origen="panel",
+                )
             return redirect("panel_incidencias")
     else:
         formulario = IncidenciaForm()
@@ -444,6 +454,18 @@ def actualizar_estado_incidencia(request, incidencia_id):
     )
 
     if formulario.is_valid():
-        formulario.save()
+        from django.db import transaction
+        with transaction.atomic():
+            incidencia_actual = Incidencia.objects.select_for_update().get(pk=incidencia.pk)
+            anterior = incidencia_actual.estado
+            nuevo = formulario.cleaned_data["estado"]
+            if anterior != nuevo:
+                incidencia_actual.estado = nuevo
+                incidencia_actual.save(update_fields=["estado", "actualizada_en"])
+                registrar_cambio(
+                    entidad="incidencia", identificador=incidencia_actual.pk,
+                    campo="estado", anterior=anterior, nuevo=nuevo,
+                    usuario=request.user, origen="panel",
+                )
 
     return redirect("panel_incidencias")

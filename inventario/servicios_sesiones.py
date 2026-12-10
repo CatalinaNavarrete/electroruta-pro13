@@ -6,10 +6,11 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import Cargador, Sesion, Tarifa
+from .auditoria import registrar_cambio
 
 
 @transaction.atomic
-def actualizar_estado_con_sesion(cargador_id, nuevo_estado, fecha=None):
+def actualizar_estado_con_sesion(cargador_id, nuevo_estado, fecha=None, *, usuario=None, origen="sistema", event_id=None):
     """
     Actualiza un cargador y gestiona su sesión de carga.
 
@@ -114,4 +115,9 @@ def actualizar_estado_con_sesion(cargador_id, nuevo_estado, fecha=None):
         update_fields=["estado", "actualizado_en"]
     )
 
+    registrar_cambio(
+        entidad="cargador", identificador=cargador.codigo, campo="estado",
+        anterior=estado_anterior, nuevo=nuevo_estado,
+        usuario=usuario, origen=origen, event_id=event_id,
+    )
     return cargador

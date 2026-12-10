@@ -200,3 +200,23 @@ class Sesion(models.Model):
 
     def __str__(self):
         return f"{self.cargador.codigo} - {self.inicio}"
+
+class RegistroAuditoria(models.Model):
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    entidad = models.CharField(max_length=30, db_index=True)
+    identificador = models.CharField(max_length=50, db_index=True)
+    campo = models.CharField(max_length=40)
+    valor_anterior = models.TextField(blank=True)
+    valor_nuevo = models.TextField(blank=True)
+    usuario = models.ForeignKey(
+        "auth.User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="registros_auditoria"
+    )
+    origen = models.CharField(max_length=30, default="sistema")
+    event_id = models.UUIDField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ["-fecha", "-pk"]
+
+    def __str__(self):
+        return f"{self.entidad} {self.identificador}: {self.campo}"
