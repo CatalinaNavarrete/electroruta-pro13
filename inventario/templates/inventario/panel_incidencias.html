@@ -1,0 +1,116 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Incidencias | ElectroRuta</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <main class="container py-4">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1>Gestión de incidencias</h1>
+            <a href="{% url 'panel_inventario' %}" class="btn btn-outline-secondary">
+                Volver al inventario
+            </a>
+        </div>
+
+        {% if puede_crear %}
+        <section class="card mb-4">
+            <div class="card-body">
+                <h2 class="h5">Registrar nueva incidencia</h2>
+                <form method="post">
+                    {% csrf_token %}
+
+                    {% if formulario.non_field_errors %}
+                        <div class="alert alert-danger">
+                            {{ formulario.non_field_errors }}
+                        </div>
+                    {% endif %}
+
+                    {% for campo in formulario %}
+                        <div class="mb-3">
+                            <label class="form-label" for="{{ campo.id_for_label }}">
+                                {{ campo.label }}
+                            </label>
+                            <div>{{ campo }}</div>
+                            <div class="text-danger">{{ campo.errors }}</div>
+                        </div>
+                    {% endfor %}
+
+                    <button type="submit" class="btn btn-primary">
+                        Registrar incidencia
+                    </button>
+                </form>
+            </div>
+        </section>
+        {% endif %}
+
+        <section class="card">
+            <div class="card-body">
+                <h2 class="h5">Incidencias registradas</h2>
+
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Cargador</th>
+                                <th>Descripción</th>
+                                <th>Estado</th>
+                                <th>Fecha</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for incidencia in incidencias %}
+                            <tr>
+                                <td>{{ incidencia.id }}</td>
+                                <td>{{ incidencia.cargador.codigo }}</td>
+                                <td>{{ incidencia.descripcion }}</td>
+                                <td>
+    {% if puede_editar %}
+        <form method="post"
+              action="{% url 'actualizar_estado_incidencia' incidencia.id %}">
+            {% csrf_token %}
+
+            <select name="estado" class="form-select form-select-sm">
+                <option value="pendiente"
+                    {% if incidencia.estado == "pendiente" %}selected{% endif %}>
+                    Pendiente
+                </option>
+                <option value="en_proceso"
+                    {% if incidencia.estado == "en_proceso" %}selected{% endif %}>
+                    En proceso
+                </option>
+                <option value="resuelta"
+                    {% if incidencia.estado == "resuelta" %}selected{% endif %}>
+                    Resuelta
+                </option>
+            </select>
+
+            <button type="submit" class="btn btn-sm btn-primary mt-2">
+                Guardar estado
+            </button>
+        </form>
+    {% else %}
+        {{ incidencia.get_estado_display }}
+    {% endif %}
+</td>
+                                <td>{{ incidencia.creada_en|date:"d/m/Y H:i" }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">
+                                    No hay incidencias registradas.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

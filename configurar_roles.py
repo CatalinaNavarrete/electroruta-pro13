@@ -1,7 +1,7 @@
 
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
-from inventario.models import Estacion, Cargador, Conector, Tarifa
+from inventario.models import Estacion, Cargador, Conector, Tarifa, Incidencia
 
 administrador, _ = Group.objects.get_or_create(
     name="Administrador"
@@ -9,9 +9,6 @@ administrador, _ = Group.objects.get_or_create(
 tecnico, _ = Group.objects.get_or_create(
     name="Técnico"
 )
-
-administrador.permissions.clear()
-tecnico.permissions.clear()
 
 # El administrador tiene los permisos del inventario.
 for modelo in [Estacion, Cargador, Conector, Tarifa]:
@@ -31,4 +28,22 @@ for modelo in [Estacion, Cargador, Conector, Tarifa]:
     )
     tecnico.permissions.add(permiso)
 
+# Administrador: todos los permisos de incidencias.
+tipo_incidencia = ContentType.objects.get_for_model(Incidencia)
+
+permisos_admin = Permission.objects.filter(
+    content_type=tipo_incidencia
+)
+administrador.permissions.add(*permisos_admin)
+
+# Técnico: consultar, registrar y actualizar incidencias.
+permisos_tecnico = Permission.objects.filter(
+    content_type=tipo_incidencia,
+    codename__in=[
+        "view_incidencia",
+        "add_incidencia",
+        "change_incidencia",
+    ]
+)
+tecnico.permissions.add(*permisos_tecnico)
 print("Grupos Administrador y Técnico configurados.")
