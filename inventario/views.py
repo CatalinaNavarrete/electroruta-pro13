@@ -5,6 +5,10 @@ from .models import Estacion, Cargador
 import uuid
 from django.db import IntegrityError
 from .models import EventoProcesado
+import logging
+from inventario.mongo import obtener_coleccion_eventos
+
+logger = logging.getLogger(__name__)
 
 def disponibilidad(request):
     return render(request, "inventario/disponibilidad.html")
@@ -274,7 +278,25 @@ def api_cambiar_estado(request):
                 status=409
             )
         raise
-
+    try:
+        obtener_coleccion_eventos().update_one(
+            {"event_id": str(identificador)},
+            {
+                "$setOnInsert": {
+                    "event_id": str(identificador),
+                    "codigo": cargador.codigo,
+                    "estado": cargador.estado,
+                    "fecha": timezone.now(),
+                    "origen": "api_estacion"
+                }
+            },
+            upsert=True
+        )
+    except Exception:
+        logger.exception(
+            "No se pudo registrar el evento %s en MongoDB",
+            identificador
+        )
 
     return JsonResponse({
         "mensaje": "Estado actualizado correctamente",
