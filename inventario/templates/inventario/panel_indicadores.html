@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ElectroRuta | Indicadores</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+<nav class="navbar bg-white shadow-sm"><div class="container d-flex justify-content-between">
+  <a class="navbar-brand fw-bold text-success" href="/">⚡ ElectroRuta</a>
+  <div class="d-flex gap-2"><a href="/panel/inventario/" class="btn btn-outline-secondary btn-sm">Inventario</a>
+  <a href="/panel/estados/" class="btn btn-outline-secondary btn-sm">Estados</a>
+  <a href="/panel/incidencias/" class="btn btn-outline-secondary btn-sm">Incidencias</a></div>
+</div></nav>
+<main class="container py-4">
+  <h1 class="fw-bold">Indicadores de operación</h1>
+  <p class="text-muted">Sesiones y consumo estimado por período. Disponibilidad al momento de consultar.</p>
+  <form method="get" class="card border-0 shadow-sm p-3 mb-4">
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3"><label class="form-label" for="periodo">Período</label>
+      <select class="form-select" id="periodo" name="periodo">
+        <option value="7" {% if periodo == '7' %}selected{% endif %}>Últimos 7 días</option>
+        <option value="30" {% if periodo == '30' %}selected{% endif %}>Últimos 30 días</option>
+        <option value="personalizado" {% if periodo == 'personalizado' %}selected{% endif %}>Personalizado</option>
+      </select></div>
+      <div class="col-md-3"><label for="desde" class="form-label">Desde</label><input class="form-control" type="date" id="desde" name="desde" value="{{ desde }}"></div>
+      <div class="col-md-3"><label for="hasta" class="form-label">Hasta</label><input class="form-control" type="date" id="hasta" name="hasta" value="{{ hasta }}"></div>
+      <div class="col-md-3"><button class="btn btn-success w-100" type="submit">Aplicar filtro</button></div>
+    </div>
+    <small class="text-muted mt-2">Para aplicar las fechas, seleccione «Personalizado».</small>
+  </form>
+  {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+  <div class="row g-3 mb-4">
+    <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted">Sesiones finalizadas</div><h2>{{ total_sesiones }}</h2></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted">Consumo estimado</div><h2>{{ total_kwh|floatformat:3 }} kWh</h2></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted">Monto simulado</div><h2>${{ total_monto|floatformat:0 }}</h2></div></div></div>
+    <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body"><div class="text-muted">Disponibles ahora</div><h2>{{ disponibles }} / {{ total_cargadores }}</h2><span>{% if disponibilidad is None %}—{% else %}{{ disponibilidad|floatformat:1 }} %{% endif %}</span></div></div></div>
+  </div>
+  {% if sin_sesiones %}<div class="alert alert-info">No hay sesiones finalizadas para el período seleccionado.</div>{% endif %}
+  <section class="card border-0 shadow-sm"><div class="card-body">
+    <h2 class="h4">Ranking de estaciones por sesiones</h2>
+    <div class="table-responsive"><table class="table align-middle table-striped">
+      <thead><tr><th>Estación</th><th>Sesiones</th><th>kWh</th><th>Monto simulado</th><th>Disponibles</th><th>Utilización</th></tr></thead>
+      <tbody>{% for f in ranking %}<tr>
+        <td>{{ f.nombre }} <small class="text-muted">({{ f.codigo }})</small></td>
+        <td>{{ f.sesiones }}</td><td>{{ f.kwh|floatformat:3 }}</td><td>${{ f.monto|floatformat:0 }}</td>
+        <td>{{ f.disponibles }} / {{ f.cargadores }}</td>
+        <td>{% if f.utilizacion is None %}—{% else %}{{ f.utilizacion|floatformat:2 }} %{% endif %}</td>
+      </tr>{% empty %}<tr><td colspan="6">No hay estaciones activas.</td></tr>{% endfor %}</tbody>
+    </table></div>
+  </div></section>
+  <p class="text-muted small mt-3">Utilización = minutos en uso dentro del período ÷ (cargadores activos × minutos observados) × 100. Si no hay cargadores se muestra «—». Las sesiones se registran desde la implementación de C04: no existe historial anterior reconstruido. La disponibilidad representa el estado actual, no el promedio histórico.</p>
+</main></body></html>

@@ -12,9 +12,11 @@ from inventario.views import (
     panel_incidencias,
     actualizar_estado_incidencia,
 )
+from inventario.indicadores import panel_indicadores
 from django.contrib.auth import views as auth_views
 
 urlpatterns = [
+    path("panel/indicadores/", panel_indicadores, name="panel_indicadores"),
     path("admin/", admin.site.urls),
     path("", disponibilidad, name="disponibilidad"),
     path("api/cargadores/", api_cargadores, name="api_cargadores"),

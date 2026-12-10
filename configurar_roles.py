@@ -1,7 +1,7 @@
 
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
-from inventario.models import Estacion, Cargador, Conector, Tarifa, Incidencia
+from inventario.models import Estacion, Cargador, Conector, Tarifa, Incidencia, Sesion
 
 administrador, _ = Group.objects.get_or_create(
     name="Administrador"
@@ -47,3 +47,9 @@ permisos_tecnico = Permission.objects.filter(
 )
 tecnico.permissions.add(*permisos_tecnico)
 print("Grupos Administrador y Técnico configurados.")
+
+
+## PERMISOS C05: dashboard solo para Administrador
+tipo_sesion = ContentType.objects.get_for_model(Sesion)
+permisos_sesion_admin = Permission.objects.filter(content_type=tipo_sesion)
+administrador.permissions.add(*permisos_sesion_admin)
