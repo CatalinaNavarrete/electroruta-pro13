@@ -304,4 +304,71 @@ def api_cambiar_estado(request):
         "codigo": cargador.codigo,
         "estado": cargador.estado
     })
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_GET
+from django.http import JsonResponse
+from pymongo.errors import PyMongoError
 
+
+@login_required
+@require_GET
+def api_historial_cargador(request, codigo):
+    if not request.user.has_perm("inventario.view_cargador"):
+        return JsonResponse(
+            {"error": "No tienes permisos para consultar el historial"},
+            status=403
+        )
+
+    try:
+        pagina = int(request.GET.get("pagina", 1))
+    except (ValueError, TypeError):
+        return JsonResponse(
+            {"error": "La página debe ser un número entero"},
+            status=400
+        )
+
+    if pagina < 1:
+        return JsonResponse(
+            {"error": "La página debe ser mayor que cero"},
+            status=400
+        )
+
+    try:
+        coleccion = obtener_coleccion_eventos()
+        filtro = {"codigo": codigo}
+        total_registros = coleccion.count_documents(filtro)
+
+        eventos = (
+            coleccion.find(filtro, {"_id": 0})
+            .sort([("fecha", -1), ("event_id", -1)])
+            .skip((pagina - 1) * 100)
+            .limit(100)
+        )
+
+        historial = []
+
+        for evento in eventos:
+            fecha = evento.get("fecha")
+
+            historial.append({
+                "event_id": evento.get("event_id"),
+                "codigo": evento.get("codigo"),
+                "estado": evento.get("estado"),
+                "fecha": fecha.isoformat() if fecha else None,
+                "origen": evento.get("origen"),
+            })
+
+        return JsonResponse({
+            "codigo": codigo,
+            "pagina": pagina,
+            "por_pagina": 100,
+            "total_registros": total_registros,
+            "total_paginas": (total_registros + 99) // 100,
+            "eventos": historial
+        })
+
+    except PyMongoError:
+        return JsonResponse(
+            {"error": "No fue posible consultar MongoDB"},
+            status=503
+        )
