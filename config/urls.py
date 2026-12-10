@@ -18,6 +18,12 @@ from inventario.indicadores import panel_indicadores
 from django.contrib.auth import views as auth_views
 
 urlpatterns = [
+    path(
+        "accounts/logout/",
+        auth_views.LogoutView.as_view(next_page="/accounts/login/"),
+        name="logout",
+    ),
+
     path("api/sesiones/", api_sesiones, name="api_sesiones"),
     path("api/mediciones/", api_mediciones, name="api_mediciones"),
     path("panel/auditoria/", panel_auditoria, name="panel_auditoria"),
